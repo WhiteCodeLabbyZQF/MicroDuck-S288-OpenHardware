@@ -1,0 +1,41 @@
+{
+  "serial": {
+    "port": "/dev/ttyAMA0",
+    "baudrate": 921600,
+    "timeout_s": 0.08
+  },
+  "control": {
+    "rate_hz": 50.0,
+    "default_model": "locomotion",
+    "kp_output_nm_per_rad": 2.0,
+    "leg_kp_output_nm_per_rad": 2.5,
+    "kd_output_nm_s_per_rad": 0.15,
+    "ramp_in_s": 1.2,
+    "max_step_rad": 0.08,
+    "use_v8_stability": true
+  },
+  "paths": {
+    "deployment_dir": "~/MicroDuck_S288_RL/deployment",
+    "calibration_file": "~/microduck_pi4_deploy/calibration.json"
+  },
+  "imu": {
+    "fusion_gain": 1.5,
+    "body_from_sensor": [
+      [1.0, 0.0, 0.0],
+      [0.0, 1.0, 0.0],
+      [0.0, 0.0, 1.0]
+    ],
+    "gyro_bias_rad_s": [0.0, 0.0, 0.0],
+    "orientation_verified": false,
+    "note": "Run './run_duck.sh calibrate-imu --seconds 5' while duck is upright to measure gyro bias and verify body_from_sensor so upright gravity_body is [0, 0, -1]."
+  },
+  "safety": {
+    "min_voltage_v": 9.5,
+    "max_voltage_v": 13.0,
+    "max_case_temp_c": 85,
+    "max_feedback_torque_nm": 1.5,
+    "max_tilt_deg": 45.0,
+    "max_consecutive_comm_errors": 3,
+    "enable_servo_timeout_flag": true
+  }
+}

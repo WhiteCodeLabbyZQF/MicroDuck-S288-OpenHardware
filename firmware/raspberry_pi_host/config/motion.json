@@ -1,0 +1,32 @@
+{
+  "source": "motion_v10b_highlift_lowroll_20261226",
+  "sha256": "a5227de18d40be1a949f7bde2452d32797a0a9730c725b85706610280cf5d209",
+  "sources": {
+    "walk": "edfc0f8eaa41513574bd6c763469394d12f6c02fccd3425f3907a59c0c6b64b4",
+    "turn": "0d04fe36a7d4c23d9669ce2949866c455981c674782dd87327d93706bc21e3d0",
+    "rise": "b3591421176b476f1d37ac5409b505ecf26c0f96bcf99aa5a028cbd4353c6358",
+    "prone": "c1de2ef37444bf07dbdb0df2fc557c589de12d35ef5eadf29aa747205bfb8d10",
+    "roll": "f50845b9f0f55103b456e66bc7edc643ae1f62b46e5b178654ac98dd1b9b099f",
+    "rise_bounded": "b9890f6212dc3931f4802ca4bda8902972264432cc2a3e46e396f75e6c2c3027",
+    "prone_bounded": "86ef92dfa6469daaa29578193b26c9d897aeb9e1c396ef575a2ca0bd84eb007b",
+    "roll_bounded": "107fe365d2667e40121bc532114ccb27ac82f2f8f4e056797826b9500fec727f"
+  },
+  "joint_names": [
+    "left_hip_yaw",
+    "left_hip_roll",
+    "left_hip_pitch",
+    "left_knee",
+    "left_ankle",
+    "neck_pitch",
+    "head_pitch",
+    "head_yaw",
+    "head_roll",
+    "right_hip_yaw",
+    "right_hip_roll",
+    "right_hip_pitch",
+    "right_knee",
+    "right_ankle"
+  ],
+  "control_hz": 50,
+  "calibration_sha256": "9cb3a07de503aec3947492a7e77c29225ee183469ac9a4157eb95ad2c5019a39"
+}

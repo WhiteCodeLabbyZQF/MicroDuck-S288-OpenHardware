@@ -1,0 +1,29 @@
+# 编译产物与临时文件
+build/
+*.elf
+*.bin
+*.hex
+*.map
+*.o
+*.d
+*.mailbox
+*.swd
+
+# Python 缓存与虚拟环境
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+
+# SolidWorks 临时锁文件
+~$*.SLDPRT
+~$*.SLDASM
+~$*.SLDDRW
+
+# 操作系统与 IDE 杂项
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
+*.tmp
