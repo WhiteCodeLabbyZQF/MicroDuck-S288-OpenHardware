@@ -2,9 +2,9 @@
 
 <p align="center"><b>English</b> | <a href="README_CN.md">简体中文</a></p>
 
-Real-time firmware for **CH32V203K8T6** (RISC-V, `8 MHz HSE × 18 = 144 MHz`) driving up to 15 Unitree S288 servos (IDs `0..14`) over a **4.000 Mbps single-wire half-duplex bus**, sampling the onboard **ICM-42670-P 6-axis IMU**, and exchanging atomic batch frames with Raspberry Pi 4B over **921600 bps** UART (`0xAA 0x55` binary protocol).
+Real-time firmware for `CH32V203K8T6` (RISC-V, `8 MHz HSE × 18 = 144 MHz`) driving up to 15 Unitree S288 servos (IDs `0..14`) over a `4.000 Mbps` single-wire half-duplex bus, sampling the onboard `ICM-42670-P` 6-axis IMU, and exchanging atomic batch frames with Raspberry Pi 4B over `921600 bps` UART (`0xAA 0x55` binary protocol).
 
-Measured performance: **14 servos + 6-axis IMU synchronized in a single atomic frame at `110.4 Hz` (`7.95 ms` average RTT, 200/200 zero packet loss)**.
+Measured performance: 14 servos and the 6-axis IMU synchronize in a single atomic frame at `110.4 Hz` (`7.95 ms` average RTT, `200/200` zero packet loss).
 
 ---
 
@@ -42,16 +42,16 @@ ch32v203_baseboard/
 
 | Peripheral | Pins | Configuration | Notes |
 | --- | --- | --- | --- |
-| External Crystal | `PD0 / PD1` (`Y2 = 8 MHz`) | `SYSCLK = 144 MHz`, `PCLK2 = 144 MHz`, `PCLK1 = 72 MHz` | Runtime `bsp_clock_ensure_hse()` prevents 5 Mbps drift after debugger attach |
-| Servo Bus | `PA9 (USART1 Half-Duplex DATA)`, `PA10 (U6 DIR)` | `USART1 @ 4.000 Mbps` (`BRR = 36`, 0% error) | `PA10=1` TX, `PA10=0` RX; early-stop RX + 25 B missing-`0xFC` recovery |
-| Raspberry Pi UART | `PA2 (TX)`, `PA3 (RX)` → `J2` | `USART2 @ 921600 bps` (`BRR = 78.125`) | DMA1_Channel6 1024 B ring buffer + IDLE line interrupt |
-| Onboard IMU | `PA4 (CS)`, `PA5 (SCK)`, `PA6 (MISO)`, `PA7 (MOSI)` | `SPI1 @ 4.5 MHz` (`ICM-42670-P`, `WHO_AM_I = 0x67`) | ±4 g (`8192 LSB/g`), ±500 dps (`65.536 LSB/dps`), 200 Hz |
+| **External Crystal** | `PD0 / PD1` (`Y2 = 8 MHz`) | `SYSCLK = 144 MHz`, `PCLK2 = 144 MHz`, `PCLK1 = 72 MHz` | Runtime `bsp_clock_ensure_hse()` prevents `5 Mbps` drift after debugger attach |
+| **Servo Bus** | `PA9` (`USART1` Half-Duplex), `PA10` (`U6 DIR`) | `USART1 @ 4.000 Mbps` (`BRR = 36`, 0% error) | `PA10=1` TX, `PA10=0` RX; early-stop RX + `25 B` missing-`0xFC` recovery |
+| **Raspberry Pi UART** | `PA2 (TX)`, `PA3 (RX)` → `J2` | `USART2 @ 921600 bps` (`BRR = 78.125`) | `DMA1_Channel6` `1024 B` ring buffer + IDLE line interrupt |
+| **Onboard IMU** | `PA4..PA7` (`CS/SCK/MISO/MOSI`) | `SPI1 @ 4.5 MHz` (`ICM-42670-P`, `WHO_AM_I = 0x67`) | `±4 g` (`8192 LSB/g`), `±500 dps` (`65.536 LSB/dps`), `200 Hz` |
 
 ---
 
 ## Build & Flash
 
-Requires [MounRiver Studio 2](http://www.mounriver.com/) (bundled RISC-V GCC & WCH OpenOCD) and a **WCH-LinkE** connected to `J11` (SWD):
+Requires [MounRiver Studio 2](http://www.mounriver.com/) (bundled RISC-V GCC & WCH OpenOCD) and a WCH-LinkE connected to `J11` (SWD):
 
 ```powershell
 # Build only (generates build/microduck_v1.elf / .bin / .mailbox / .swd)
@@ -65,7 +65,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 -MounRiver "C:\MounRiver\Mo
 
 ## Binary Batch Synchronization Protocol (`0xAA 0x55`)
 
-All multi-byte integer fields are **little-endian**. Every frame ends with **CRC16-CCITT (`poly = 0x1021, init = 0xFFFF`)** computed over `cmd` through the end of `payload`.
+All multi-byte integer fields are little-endian. Every frame ends with `CRC16-CCITT` (`poly = 0x1021`, `init = 0xFFFF`) computed over `cmd` through the end of `payload`.
 
 ```text
 [0xAA] [0x55] [cmd:1B] [seq:1B] [flags:1B] [count:1B] [payload:NB] [crc16_le:2B]
@@ -73,11 +73,12 @@ All multi-byte integer fields are **little-endian**. Every frame ends with **CRC
 
 | Command ID | Direction | Name | Description |
 | --- | --- | --- | --- |
-| `0x01` / `0x81` | Pi ↔ MCU | `SYNC_EXCHANGE` / `SYNC_STATE` | Sends `count × 14 B` servo commands; returns `20 B` IMU/status header + `count × 14 B` servo feedback |
-| `0x02` / `0x82` | Pi ↔ MCU | `SET_ARM` / `ARM_ACK` | `flags = 1` arms actuators (500 ms watchdog auto-disarm); `flags = 0` disarms immediately |
-| `0x03` / `0x83` | Pi ↔ MCU | `PING_INFO` | Returns firmware version, core clock, IMU `WHO_AM_I`, status flags, and packet counters |
+| **`0x01` / `0x81`** | Pi ↔ MCU | `SYNC_EXCHANGE` / `SYNC_STATE` | Sends `count × 14 B` servo commands; returns `20 B` IMU/status header + `count × 14 B` servo feedback |
+| **`0x02` / `0x82`** | Pi ↔ MCU | `SET_ARM` / `ARM_ACK` | `flags = 1` arms actuators (`500 ms` watchdog auto-disarm); `flags = 0` disarms immediately |
+| **`0x03` / `0x83`** | Pi ↔ MCU | `PING_INFO` | Returns firmware version, core clock, IMU `WHO_AM_I`, status flags, and packet counters |
 
 ### Safety Mechanisms
+
 1. **Default Disarmed on Boot**: Until `SET_ARM(1)` is received, all incoming commands are downgraded to zero-torque queries (`S288_MODE_LOCK`).
 2. **500 ms Hardware Watchdog**: If no valid `SYNC_EXCHANGE` arrives within `500 ms` while armed, the MCU automatically disarms.
-3. **S288 Hardware Timeout Flag**: Armed frames can assert `PROTO_CMD_FLAG_TIMEOUT (0x01)` to engage each servo's internal 1 s communication timeout.
+3. **S288 Hardware Timeout Flag**: Armed frames can assert `PROTO_CMD_FLAG_TIMEOUT (0x01)` to engage each servo's internal `1 s` communication timeout.
