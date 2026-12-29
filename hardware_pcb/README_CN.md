@@ -5,7 +5,7 @@
 本目录包含 MicroDuck S288 定制控制底板 **`MicroDuck V1`**（第一版验证硬件）的完整设计文件。该底板直接安装在躯干背部背包上排 M2 螺柱上，集成了 CH32V203K8T6 主控 MCU、板载 ICM-42670-P 6 轴 IMU、4 Mbps 单线半双工舵机通信电平转换与双路电源管理。
 
 <p align="center">
-  <img src="../assets/images/pcb_v1_top_annotated.png" alt="MicroDuck V1 底板正面接口标注" width="48%"/>
+  <img src="../assets/images/pcb_v1_top_annotated_cn.png" alt="MicroDuck V1 底板正面接口标注" width="48%"/>
   <img src="../assets/images/pcb_v1_bottom_bodge_wire.jpg" alt="MicroDuck V1 底板背面与舵机供电飞线实物" width="48%"/>
 </p>
 

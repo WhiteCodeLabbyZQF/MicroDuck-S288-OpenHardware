@@ -43,7 +43,7 @@
 > **直接打板前请务必先阅读 [`hardware_pcb/README.md`](hardware_pcb/README_CN.md) 中的详细说明。**
 
 <p align="center">
-  <img src="assets/images/pcb_v1_top_annotated.png" alt="MicroDuck V1 底板正面接口标注" width="48%"/>
+  <img src="assets/images/pcb_v1_top_annotated_cn.png" alt="MicroDuck V1 底板正面接口标注" width="48%"/>
   <img src="assets/images/pcb_v1_bottom_bodge_wire.jpg" alt="MicroDuck V1 底板背面与舵机供电飞线实物" width="48%"/>
 </p>
 

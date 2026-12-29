@@ -43,7 +43,7 @@
 > **Please read [`hardware_pcb/README.md`](hardware_pcb/README.md) carefully before fabricating V1.**
 
 <p align="center">
-  <img src="assets/images/pcb_v1_top_annotated.png" alt="MicroDuck V1 Baseboard Top Annotated" width="48%"/>
+  <img src="assets/images/pcb_v1_top_annotated_en.png" alt="MicroDuck V1 Baseboard Top Annotated" width="48%"/>
   <img src="assets/images/pcb_v1_bottom_bodge_wire.jpg" alt="MicroDuck V1 Baseboard Bottom with Servo Power Bodge Wire" width="48%"/>
 </p>
 
