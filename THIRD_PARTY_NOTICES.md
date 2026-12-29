@@ -1,20 +1,22 @@
 # THIRD-PARTY NOTICES & ATTRIBUTIONS
 
-本项目在以下优秀开源项目与标准库基础上完成硬件重构与固件开发，分发本仓库或其衍生作品时请保留本声明：
+<p align="center"><b>English</b> | <a href="THIRD_PARTY_NOTICES_CN.md">简体中文</a></p>
+
+This project builds upon the following open-source projects and standard libraries. Please retain this notice when redistributing this repository or derivative works:
 
 ## 1. Pollen Robotics — MicroDuck
-- 上游仓库：<https://github.com/pollen-robotics/microduck>、<https://github.com/pollen-robotics/microduck_rl>
-- 协议：代码 Apache License 2.0；3D 模型 CC BY-NC-SA
-- 致谢说明：本项目沿用了原版 MicroDuck 的双足关节几何骨架基准与外观形态，并将全部机械结构件面向 **宇树 Unitree S288 无刷数字舵机**、**树莓派 4B** 以及 **自研 CH32V203 MicroDuck V1 控制底板** 进行了重新设计与装配校准。
+- Repositories: <https://github.com/pollen-robotics/microduck>, <https://github.com/pollen-robotics/microduck_rl>
+- Licenses: Code under Apache License 2.0; 3D models under CC BY-NC-SA
+- Attribution: This project builds upon the bipedal kinematic layout and outer silhouette of MicroDuck, re-engineering all mechanical parts around **Unitree S288 brushless smart servos**, **Raspberry Pi 4B**, and the custom **CH32V203 MicroDuck V1 control baseboard**.
 
 ## 2. Antoine Pirrone — Open Duck Mini
-- 上游仓库：<https://github.com/apirrone/Open_Duck_Mini>
-- 协议：Apache License 2.0
-- 致谢说明：MicroDuck 的前身与开源社区参考。
+- Repository: <https://github.com/apirrone/Open_Duck_Mini>
+- License: Apache License 2.0
+- Attribution: Predecessor open-source bipedal robot and community reference.
 
-## 3. WCH（沁恒微电子）— CH32V20x Standard Peripheral Library
-- 位置：`firmware/ch32v203_baseboard/Core/` 与 `firmware/ch32v203_baseboard/Peripheral/`
-- 说明：芯片内核启动文件与标准外设驱动库版权归南京沁恒微电子股份有限公司所有，按官方 SDK 授权随固件工程分发用于编译。
+## 3. WCH (Nanjing Qinheng Microelectronics) — CH32V20x Standard Peripheral Library
+- Location: `firmware/ch32v203_baseboard/Core/` and `firmware/ch32v203_baseboard/Peripheral/`
+- Notice: Core startup files and standard peripheral drivers are copyrighted by WCH and redistributed under the official WCH SDK terms for firmware compilation.
 
-## 4. Unitree（宇树科技）— S288 舵机通信协议
-- 说明：S288 4 Mbps 20B/26B 通信帧结构与字序 CRC32 算法参考宇树官方技术资料实现；本仓库不重新分发宇树官方版权手册，请从宇树官方渠道获取。
+## 4. Unitree Robotics — S288 Servo Communication Protocol
+- Notice: The 4 Mbps 20-byte / 26-byte S288 frame format and word-MSB CRC32 implementation are based on Unitree's S288 documentation. Official Unitree manuals are copyrighted and are not redistributed in this repository.

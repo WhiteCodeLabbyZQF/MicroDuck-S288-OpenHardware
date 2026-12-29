@@ -1,191 +1,93 @@
-﻿# MicroDuck V1 底板 4 Mbps 舵机通信排错与全栈联调复盘
+﻿# MicroDuck V1 Baseboard 4 Mbps Servo Bus Debugging & Full-Stack Bring-Up Notes
 
-> **记录日期**：2026-12-14  
-> **硬件平台**：自制 MicroDuck V1 底板（CH32V203K8T6 + SN74LVC1T45 + ICM-42670-P） + 宇树 S288 舵机（4 Mbps） + 树莓派 4B  
-> **最终成果**：从“底板完全无法与 S288 通信”一路定位并根治问题，重构出 144 MHz 下位机工程与树莓派上位机 RL 部署工程，实测 **14 颗舵机 + 6 轴 IMU 单帧批量同步 `110.4 Hz`（均值 `7.95 ms`，200/200 零丢包）**，树莓派 `locomotion.onnx` 实时闭环稳定运行于 **50 Hz（65 Hz 压测通过）**。
+<p align="center"><b>English</b> | <a href="Baseboard_V1_4Mbps_Debug_Notes_CN.md">简体中文</a></p>
 
----
-
-## 一、问题起点：看似“玄学”的死局
-
-最开始拿到自制 MicroDuck V1 底板时，面临两个叠加的卡点：
-
-1. **舵机完全无应答**：底板给 S288 发送 4 Mbps 20 字节标准控制/查询帧，但始终读不到 26 字节回包；而舵机本身供电正常、绿灯闪烁。
-2. **示波器连不上电脑**：手头是 Hantek MSO5074FG 示波器，在 Windows 11 上安装官网找来的相近型号（MSO5000D）替代驱动后设备识别异常，无法直接从电脑抓波分析。
-
-这恰恰是一次非常典型的**“硬件表象迷惑 + 底层调试器副作用 + 高速总线时序”**复合问题。下面按真实排查时间线，复盘每一步是怎么拨云见日的。
+> **Date**: 2026-12-14  
+> **Hardware**: Custom MicroDuck V1 Baseboard (`CH32V203K8T6` + `SN74LVC1T45` + `ICM-42670-P`) + Unitree S288 Servos (`4 Mbps`) + Raspberry Pi 4B  
+> **Outcome**: Diagnosed and permanently resolved a complete 4 Mbps servo communication failure, then refactored the MCU firmware (144 MHz HSE) and Raspberry Pi host stack to achieve **`110.4 Hz` sustained atomic sync (`7.95 ms` mean RTT, 200/200 zero packet loss)** across 14 servos + 6-axis IMU, supporting stable **50 Hz** closed-loop RL inference (65 Hz stress-tested).
 
 ---
 
-## 二、排查与解决全过程
+## 1. Starting Point: Two Layered Roadblocks
 
-### 第一步：先恢复“眼睛”——绕过失效签名驱动，接管示波器
+During initial bring-up of the custom MicroDuck V1 baseboard, two problems collided:
 
-高速串口（4 Mbps，单 bit 仅 **250 ns**）靠肉眼和万用表是不可能查清的，必须先把示波器波形抓出来。
+1. **Zero Servo Responses**: Sending valid 4 Mbps 20-byte S288 control/query frames produced zero 26-byte replies, even though servo power and status LEDs were normal.
+2. **Oscilloscope Driver Failure on Windows 11**: Our Hantek MSO5074FG oscilloscope failed to enumerate with vendor drivers on Windows 11, leaving us blind to 250 ns bit timing.
 
-- **现象**：安装 `MSO5000D_Driver\dstusb.inf` 后，设备管理器中依然无法正常工作。
-- **定位**：检查 `.inf` 文件发现硬件 ID `VID_049F&PID_505A` 与 MSO5074FG 完全一致，问题并不在型号不匹配，而是驱动二进制文件 `dstusbamd64.sys` 使用的是 **2016 年 WoSign 证书签名**，在 Windows 11 内核强制签名校验下会被直接拒绝加载。
-- **解法**：
-  1. 使用 **Zadig** 将 `049F:505A` 直接绑定为微软官方签名的 **WinUSB** 通用驱动（无需关闭 Win11 驱动签名强制模式）。
-  2. 利用 Python (`pyusb` + `libusb`) 直连 USB 端点，从示波器内部读取协议定义文件 `/protocol.inf` 和 `/keyprotocol.inf`，编写了轻量控制脚本 `scope_tool.py`，实现了一键远程截屏（800×480）与面板按键触发。
-
-> **经验 1**：老型号仪器的原厂驱动在 Win11 上失效，十有八九是**旧证书签名被系统拦截**。优先核对 VID/PID，改挂 **WinUSB + 用户态脚本** 往往比折腾内核测试模式更稳更快。
+This turned out to be a textbook combination of **electrical red herrings + debugger clock side-effects + high-speed UART timing**.
 
 ---
 
-### 第二步：破除最大“障眼法”——为什么 DATA 线插上舵机就掉到 0.7 V？
+## 2. Step-by-Step Root Cause Analysis
 
-打通示波器前后，测静态电压时出现了极其具有迷惑性的现象：
+### Step 1: Restoring Visibility (Taking Control of the Oscilloscope)
+At 4 Mbps (single bit = **250 ns**), debugging without a scope is guesswork.
+- Checking the vendor `.inf` confirmed `VID_049F&PID_505A` matched, but `dstusbamd64.sys` was signed with an expired 2016 WoSign certificate rejected by Windows 11 driver signature enforcement.
+- **Fix**: Bound `049F:505A` to Microsoft's signed **WinUSB** driver via **Zadig**, then communicated directly over `pyusb`/`libusb` using the scope's internal protocol definitions to capture screenshots and waveforms.
 
-| 测试状态 | `J3.1 (DATA)` 对 GND | `TP3 (PA9 / U6 3脚)` 对 GND |
+### Step 2: Eliminating the Biggest Red Herring — Why Does `DATA` Drop to `0.7 V` When a Servo Is Connected?
+
+| Condition | `J3.1 (DATA)` to GND | `TP3 (PA9 / U6 Pin 3)` to GND |
 | --- | --- | --- |
-| 拔掉舵机（J3 悬空） | `5.0 V` | `3.3 V` |
-| 插上舵机后静止测量 | **`0.7 V`**（一度疑似被拉死） | `0 V` / 低电平 |
+| Servo disconnected (`J3` open) | `5.0 V` | `3.3 V` |
+| Servo connected (idle) | **`0.7 V`** (initially suspected bus short / weak driver) | `0 V` / low |
 
-看到“一插舵机 5 V 就掉到 0.7 V”，直觉很容易怀疑：**是不是电平转换芯片 SN74LVC1T45（U6）驱动能力不够？或者线序接反、板子微短路？**
+- **Golden-Sample A/B Comparison**: Measuring Unitree's official working USB debug board (running cleanly at 943 Hz) showed the exact same **`0.7 V` idle level** — and crisp `0–5 V` square waves during active frames!
+- **Physical Reason**: Unitree S288's half-duplex `DATA` pin has an internal pull-down, naturally pulling the idle bus to ~0.7 V.
+- **Firmware Implication**: Switching USART1 from TX to RX while the bus sits at `0.7 V` easily triggers a spurious **Framing Error (`FE`)** or drops the leading `0xFC` byte. The firmware must flush RX flags on direction switch and tolerate both full `26 B (FC EE)` and leading-byte-clipped `25 B (EE)` replies (verified strictly via CRC32).
 
-- **破局的关键一招——黄金样本对照实验（A/B Test）**：  
-  直接拿**确定可以 943 Hz 正常通信的宇树官方调试板**（COM13, ID 14, 4 Mbps）接上舵机，同样用万用表测官方板空闲态信号线对地电压。
-- **结果令人豁然开朗**：  
-  **官方调试板在空闲态的静态电压也是 `0.7 V`！** 但只要一发通信帧，示波器上立刻打出干净利落的 **0 ~ 5 V 标准方波**。
-- **物理原因**：  
-  宇树 S288 舵机内部半双工 DATA 脚带有下拉电路，空闲时总线自然被拉低到 ~0.7 V，这是 S288 的**正常电气特性**，并不是底板硬件故障。  
-  但这带来一个**必须处理的固件细节**：当 MCU 从 TX 切换回 RX 时，总线从空闲态（0.7 V 低电平）等待舵机拉高/发起始位，USART 接收器极易在切换瞬间误触发一个 **Framing Error (`FE`)** 或吃进伪字节，软件必须在接收逻辑里妥善容错。
+### Step 3: The Smoking Gun — `5.00 Mbps` vs `4.00 Mbps` on the Oscilloscope
 
-> **经验 2**：硬件排错千万别凭直觉“猜故障”，**一定要拿一块能正常工作的官方板做对照测量**。一次对照实验，直接省掉了拆焊 U6、重飞线的冤枉路。
+Zooming to **`800 ns/div`** and measuring the minimum single-bit width side by side:
 
----
-
-### 第三步：一刀封喉——示波器抓出隐藏极深的“5.00 Mbps vs 4.00 Mbps”真凶
-
-确认底板硬件供电、线序、U6 电平转换都能正常打出 5 V 波形后，为什么舵机还是死活不回包？
-
-把示波器水平时基拉到 **`800 ns/div`**，将**官方调试板波形**与**自制底板波形**并排测量最小单 bit 宽度：
-
-| 对比对象 | 实测最小位宽（1 bit） | 换算真实波特率 | 相对 4 Mbps 误差 |
+| Board | Measured 1-Bit Width | Actual Baud Rate | Error vs 4.000 Mbps |
 | --- | --- | --- | --- |
-| 宇树官方调试板（正常通信） | **`250 ns`** | **`4.000 Mbps`** | `0.0%` |
-| 自制 V1 底板（无回包） | **`200 ns`** | **`5.000 Mbps`** | **`+25.0%`**（彻底失步！） |
+| Unitree Official Debug Board | **`250 ns`** | **`4.000 Mbps`** | `0.0%` |
+| Custom V1 Baseboard (No Reply) | **`200 ns`** | **`5.000 Mbps`** | **`+25.0%`** (completely out of spec!) |
 
-**真相瞬间大白**：UART 异步串口要求收发波特率误差小于 **±2%**，而底板实际发出去的是 **5.00 Mbps**，舵机按 4.00 Mbps 采样全部解析成乱码，CRC32 必然失败，所以舵机直接静默丢弃、绝不回包！
+Asynchronous UART requires < ±2% baud error. At 5.00 Mbps, every frame arrived corrupted and failed CRC32, so the servo silently dropped all packets.
 
-#### 追根溯源：为什么 WCH-LinkE 会把波特率改掉？
+#### Why Did WCH-LinkE Shift the Baud Rate by +25%?
+**WCH-LinkE / OpenOCD did NOT modify `USART1->BRR` — it silently rewrote the upstream system clock tree (`RCC->CFGR0`)!**
 
-首先需要纠正一个容易误解的点：**WCH-LinkE / OpenOCD 并没有去改 `USART1->BRR`（串口波特率分频寄存器），它改的是更上游的“系统总时钟源” `RCC->CFGR0`！**
+1. When WCH-LinkE attaches via SDI for flashing/debugging, its init script switches `RCC->CFGR0` to a crystal-independent internal clock: **`8 MHz HSI × 15 = 120 MHz`** (confirmed by reading `RCC->CFGR0 = 0x0034040A`: `PLLSRC = 0 (HSI)`, `PLLMUL = ×15`, `PPRE2 = /1` → `PCLK2 = 120 MHz`).
+2. Firmware had previously computed `USART1->BRR = 96 MHz / 4 Mbps = 24`. Once WCH-LinkE bumped `PCLK2` from `96 MHz` to `120 MHz`, the actual output baud rate jumped to:
+   $$f_{\text{baud}} = \frac{120\text{ MHz}}{24} = 5.000\text{ Mbps} \implies T_{\text{bit}} = 200\text{ ns}$$
 
-1. **调试器为什么要改芯片时钟？**  
-   CH32V203 系列在使用 WCH-LinkE（OpenOCD / WCH-LinkUtility）通过 SDI 接口烧录 Flash 或附着调试时，为了保证烧录稳定且高速，调试器驱动里的初始化脚本会**主动接管并重写 `RCC->CFGR0`**——把它切到一个“无需依赖外部晶振、必定可用”的高速内部时钟配置：**内部 8 MHz HSI × 15 = 120 MHz**（因为调试器不知道你的板子上到底焊没焊外部晶振、晶振是 8 MHz 还是 16 MHz，切内部 HSI 对调试器来说最保险）。
-2. **寄存器实锤拆解（实测读出 `RCC->CFGR0 = 0x0034040A`）**：
+#### Permanent Fix: 144 MHz HSE Clock Fingerprint + Automatic Self-Healing
+Because SDI has hardware bus write access, software cannot block the debugger from modifying `RCC->CFGR0`. Instead, [`bsp_clock.c`](../firmware/ch32v203_baseboard/BSP/bsp_clock.c) implements a zero-overhead closed-loop clock guard:
 
-   | 位域 | 数值 | 含义 |
-   | --- | --- | --- |
-   | `SW[1:0]` / `SWS[3:2]` | `0x0A` (`10 / 10`) | 系统时钟源已切换并锁定在 PLL |
-   | `PPRE1[10:8]` | `0x4` (`100`) | APB1 = HCLK / 2（60 MHz） |
-   | `PPRE2[13:11]` | `0x0` (`000`) | APB2 = HCLK / 1（**120 MHz**，USART1 挂在 APB2 上） |
-   | `PLLSRC[16]` | **`0`** | **PLL 输入源被改成内部 HSI（而非外部 8 MHz 晶振 HSE）** |
-   | `PLLMUL[21:18]` | **`0xD` (`1101`)** | PLL 倍频系数 `× 15` → **`8 MHz HSI × 15 = 120 MHz`** |
-
-3. **为什么这会导致波特率从 4.00 Mbps 变成 5.00 Mbps？**  
-   串口硬件并不知道外部世界“想要 4 Mbps”，它只认一个公式：
-   $$f_{\text{baud}} = \frac{f_{\text{PCLK2}}}{\text{USART1->BRR}}$$
-   - 固件初始化时，按照原本以为的 `96 MHz HSE` 算出了分频系数并写死在寄存器里：
-     $$\text{BRR} = \frac{96\text{ MHz}}{4\text{ Mbps}} = 24$$
-   - WCH-LinkE 附着后，把上游 `PCLK2` 偷偷拉高到了 `120 MHz`，但 `USART1->BRR` 里存的依然是旧数字 `24`，于是真实输出波特率被连带拉高了 25%：
-     $$f_{\text{baud}} = \frac{120\text{ MHz}}{24} = 5.000\text{ Mbps} \quad\Longrightarrow\quad T_{\text{bit}} = \frac{1}{5\text{ MHz}} = 200\text{ ns}$$
-
-200 ns 的示波器测量值与寄存器算出来的 `120 MHz / 24 = 5.000 Mbps` **严丝合缝，分毫不差！**（而且内部 HSI RC 振荡器本身还存在 ±1%~2% 温漂，在 4 Mbps 这种高速串口下即便倍频算对也很容易通信不稳定，必须用外部高精度无源晶振 HSE。）
+1. **Lock Target to `8 MHz HSE × 18 = 144 MHz`**:
+   - `PCLK2 = 144 MHz` → `USART1 @ 4.000 Mbps` gives exact integer **`BRR = 36`** (`0.00%` error, ±10 ppm crystal accuracy).
+   - `PCLK1 = 72 MHz` → `USART2 @ 921600 bps` gives exact fractional **`BRR = 78.125`** (`0.00%` error).
+2. **2-Register Fingerprint Check Before Every Transaction (`<100 ns` overhead)**:
+   `bsp_clock_is_hse_locked()` checks `RCC->CFGR0` (`SWS=PLL`, `PLLSRC=HSE`, `PLLMUL=×18`) and `RCC_HSERDY`.
+3. **Glitch-Free 5-Step Recovery + Peripheral Re-Sync**:
+   If tampered with, `bsp_clock_ensure_hse()` enables HSE, switches `SYSCLK` briefly to HSI, disables PLL, re-applies `HSE × 18`, re-locks PLL, and refreshes `SystemCoreClock`, 64-bit `SysTick` divisor, `USART1->BRR`, and `USART2->BRR`.
 
 ---
 
-#### 怎么把波特率死死固定在 4.000 Mbps，让它“改不了”？
+## 3. Scaling From "Working" to a 110.4 Hz Production Pipeline
 
-从硬件权限上讲，WCH-LinkE 走的是芯片底层的 SDI 调试接口，拥有内核级总线写权限，**软件无法在物理上禁止调试器去写 `RCC->CFGR0`**。  
-因此真正可靠的工程解法不是“防它写”，而是做**“启动锁死 + 运行时时钟指纹检测 + 被改即刻毫秒级抢回 + 联动重算分频器”**的闭环自愈机制（实现位于 [bsp_clock.c](../firmware/ch32v203_baseboard/BSP/bsp_clock.c)）：
+1. **Early-Stop Half-Duplex RX (`~220 µs` per servo)** ([`bsp_uart_servo.c`](../firmware/ch32v203_baseboard/BSP/bsp_uart_servo.c), [`drv_s288.c`](../firmware/ch32v203_baseboard/Drivers/drv_s288.c)): Replaced fixed `2000 µs` timeouts (which capped 14 servos below 35 Hz) with early exit once `>= 25 B` are received and the bus stays idle for `25 µs`.
+2. **64-Bit SysTick Microsecond Timing** ([`bsp_tim.c`](../firmware/ch32v203_baseboard/BSP/bsp_tim.c)): Replaced wrap-prone 16-bit `TIM2` with hardware 64-bit `SysTick->CNT`.
+3. **Single-Frame Atomic Batch Protocol `0xAA 0x55`** ([`app_protocol.h`](../firmware/ch32v203_baseboard/App/app_protocol.h)): Consolidated 15 individual UART transactions into one binary batch request/response per tick (`~3.2 ms` 4 Mbps servo bus + `~4.6 ms` 921600 bps Pi UART ≈ **`7.95 ms` total → `110.4 Hz`**).
+4. **Hardware Arm Lock & 500 ms Watchdog** ([`app_control.c`](../firmware/ch32v203_baseboard/App/app_control.c)): Power-on default disarmed; automatic disarm if host communication drops for >500 ms.
 
-1. **选定 144 MHz 外部晶振（HSE）作为唯一合法时钟指纹**  
-   底板焊有 8 MHz 高精度无源晶振（Y2），我们将目标锁定为 **`8 MHz HSE × 18 = 144 MHz`**：
-   - `PCLK2 = 144 MHz` → `USART1 @ 4.000 Mbps` 的 `BRR = 144 / 4 = 36`（**纯整数分频，0.00% 理论误差**，加上外部晶振 ±20 ppm 精度，波形稳如泰山）。
-   - `PCLK1 = 72 MHz` → `USART2 @ 921600 bps` 的 `BRR = 72000000 / 921600 = 78.125`（恰好落在 `USART_BRR` 1/16 小数分频的精确刻度 `78 + 2/16` 上，**0.00% 理论误差**）。
-2. **每次发包前做“时钟指纹校验”（开销仅 2 条寄存器读指令）**  
-   在 `bsp_clock_is_hse_locked()` 中直接比对硬件寄存器：
-   ```c
-   #define CLOCK_WANT_CFGR (RCC_SWS_PLL | RCC_PLLSRC_HSE | RCC_PLLMULL18)
-   #define CLOCK_MASK_CFGR (RCC_SWS | RCC_PLLSRC | RCC_PLLXTPRE | RCC_PLLMULL)
-
-   bool bsp_clock_is_hse_locked(void)
-   {
-       return ((RCC->CFGR0 & CLOCK_MASK_CFGR) == CLOCK_WANT_CFGR) &&
-              ((RCC->CTLR & RCC_HSERDY) != 0u);
-   }
-   ```
-   正常运行时，这条判断耗时不到 100 ns，直接返回 `false`（无需动作），几乎零开销。
-3. **一旦检测到被调试器篡改，立即 5 步安全抢回并联动刷新所有外设**  
-   在 `bsp_clock_ensure_hse()` 中，只要发现时钟源不是 `144 MHz HSE`，立即执行标准无毛刺切换序列：
-   1. 开启外部晶振 `RCC_HSEON`，轮询等待 `RCC_HSERDY` 稳定；
-   2. 先将 `SYSCLK` 临时切回 HSI，再关闭 PLL（CH32V203 硬件规定：**必须先停 PLL 才能修改 `PLLSRC` 与 `PLLMUL`**，否则写入无效）；
-   3. 写入 `HPRE=/1`、`PPRE2=/1`、`PPRE1=/2`、`PLLSRC=HSE`、`PLLMUL=×18`；
-   4. 重新使能 PLL 等待 `RCC_PLLRDY`，再把 `SYSCLK` 切回 PLL；
-   5. **最关键的收尾动作**：同步刷新全系统依赖时钟的模块：
-      - `SystemCoreClockUpdate()`（更新全局变量 `SystemCoreClock = 144000000`）
-      - `bsp_tim_update_clock(SystemCoreClock)`（更新微秒计时器分频基数）
-      - `bsp_servo_reinit_baud()`（按 144 MHz 重新写入 `USART1->BRR = 36` → 严格 **4.000 Mbps**）
-      - `bsp_pi_reinit_baud()`（按 72 MHz 重新写入 `USART2->BRR = 78.125` → 严格 **921600 bps**）
-4. **埋点覆盖所有入口 + 脱机运行天然免疫**  
-   - 在 `main()` 上电初始化末尾、每次 `SYNC_EXCHANGE` 舵机批量同步前、每次 `PING` 握手前、每次 SWD 单舵机调试探针前，全部调用 `bsp_clock_ensure_hse()`。
-   - 效果：**哪怕你一边插着 WCH-LinkE 用 OpenOCD 反复读内存、在线调试，只要 MCU 一回到业务代码准备发舵机帧，时钟和 4.000 Mbps 波特率就会瞬间自动纠偏锁定**；而实际装机运行拔掉 WCH-LinkE 后，芯片从上电第一毫秒起就一直稳稳锁在 144 MHz HSE，永远不会发生漂移。
-
-> **经验 3**：
-> 1. 只要出现“**波形幅度正常但对面不回包**”，第一时间放大时基量 **单 bit 宽度**，实测波特率比看代码配置靠谱 100 倍。
-> 2. **调试器（WCH-LinkE / OpenOCD）并不是完全透明的旁观者**，它会偷偷改写 MCU 的 `RCC` 时钟树；对高频精确定时总线（如 4 Mbps UART），固件必须具备**“读寄存器验指纹 + 掉锁自动重锁 HSE + 联动刷新外设 BRR”**的自愈能力。
+### Final Bench Verification
+- **200-frame batch stress test (14 servos + IMU)**: `200/200` valid frames (`0` dropped), **`110.4 Hz`**, mean RTT **`7.95 ms`** (max `8.18 ms`).
+- **50 Hz RL closed loop (monitor mode)**: `7.50 ms` UART RTT + `1.92 ms` ONNX inference = **`<9.5 ms` per 20 ms tick** (>50% headroom; 65 Hz stress-tested cleanly).
 
 ---
 
-## 三、从“修通”到“量产级 110 Hz 系统”的工程升级
+## 4. Reusable Hardware Debugging Checklist
 
-找到根因后，不只是打个补丁，而是借此把整个下位机固件与树莓派上位机按工程规范重新整理，彻底消除隐患并满足 `>= 50 Hz` 强化学习控制目标。
-
-### 1. 下位机底板重构（[MicroDuck_Baseboard](../firmware/ch32v203_baseboard/README.md)）
-
-1. **144 MHz HSE 时钟树 + 自动自愈（[bsp_clock.c](../firmware/ch32v203_baseboard/BSP/bsp_clock.c)）**
-   - 外部 8 MHz 晶振倍频 `× 18 = 144 MHz`：
-     - `PCLK2 = 144 MHz` → `USART1 @ 4.000 Mbps` 时 `BRR = 36`（**0.00% 误差**）
-     - `PCLK1 = 72 MHz` → `USART2 @ 921600 bps` 时 `BRR = 78.125`（精确对齐）
-     - `SPI1 / 32 = 4.5 MHz` 驱动 ICM-42670-P（200 Hz 低噪声采样）
-   - 每次执行舵机批量同步或响应 `PING` 前调用 `bsp_clock_ensure_hse()`：一旦检测到 `RCC->CFGR0` 被调试器篡改或 HSE 掉锁，立刻重新锁回 144 MHz HSE 并刷新 `SysTick`、`USART1`、`USART2` 波特率。
-2. **4 Mbps 半双工接收早停 + 0.7 V 容错（[bsp_uart_servo.c](../firmware/ch32v203_baseboard/BSP/bsp_uart_servo.c)、[drv_s288.c](../firmware/ch32v203_baseboard/Drivers/drv_s288.c)）**
-   - 切回 RX 时主动清 `STATR/DATAR` 并在接收循环内忽略总线切换瞬间的 `FE` 标志。
-   - **早停机制**：原旧代码每颗舵机都要死等 `2000 µs` 超时，14 颗舵机光死等就花掉 28 ms（上限不到 35 Hz）。改为收到 `>= 25 B` 且总线静默 `25 µs` 立即退出，单颗完整交互耗时压到 **`~220 µs`**。
-   - 帧解析器 `drv_s288_find_frame()` 同时支持标准 `26 B (FC EE)` 帧以及因 0.7 V 空闲导致首字节 `0xFC` 丢失时的 `25 B (EE)` 帧（均严格通过宇树字序 MSB CRC32 校验）。
-3. **64 位 SysTick 微秒定时（[bsp_tim.c](../firmware/ch32v203_baseboard/BSP/bsp_tim.c)）**
-   - 替换掉 CH32V203 16 位 `TIM2` 容易溢出错位的旧实现，改用硬件 64 位 `SysTick->CNT`（`HCLK/8 = 18 MHz`）。
-4. **单帧原子批量同步协议 `0xAA 0x55`（[app_protocol.h](../firmware/ch32v203_baseboard/App/app_protocol.h)）**
-   - 如果树莓派走 20B 逐颗透传，14 颗舵机 + 1 次 IMU 需要 15 次 Linux 串口来回系统调用，延迟抖动极大。
-   - 升级为二进制批量协议：树莓派发 1 帧（`6B 头 + N×14B 舵机指令 + 2B CRC16`），底板在 4 Mbps 总线上顺序完成全部舵机收发，再抓取最新一帧 IMU 数据打包返回（`6B 头 + 20B IMU/在线掩码 + N×14B 舵机反馈 + 2B CRC16`）。
-   - **时序账本**：14 颗舵机总线通信 `~3.2 ms` + 921600 bps 串口双向传输 `~4.6 ms` ≈ **`7.9 ms`（> 110 Hz）**。
-5. **硬件级安全锁（[app_control.c](../firmware/ch32v203_baseboard/App/app_control.c)）**
-   - 上电默认上锁（未解锁时底板自动把所有非零力矩/增益命令降级为零力矩查询）。
-   - 解锁后自带 **500 ms 看门狗**：树莓派程序崩溃或串口断开超过 0.5 s，底板自动切回上锁状态。
-
-### 2. 树莓派上位机与 RL 部署（[host/](../firmware/raspberry_pi_host/README.md)）
-
-- 通过单条 `/dev/ttyAMA0 @ 921600 bps` 串口同时拿到舵机反馈与板载 ICM-42670-P IMU，采用四元数互补滤波解算重力向量 `gravity_body`，无缝对接 `~/MicroDuck_S288_RL/deployment/locomotion.onnx`（SHA-256 校验、53 维观测、LPF + 25 Hz 陷波 + `V8StabilityFilter`）与 `~/microduck_pi4_deploy/calibration.json`。
-- 实机最终验收数据：
-  - **200 帧批量压测（14 颗在线舵机 + IMU）**：`200/200` 完整帧（0 丢包），持续速率 **`110.4 Hz`**，RTT 均值 **`7.95 ms`**（最大 `8.18 ms`）。
-  - **50 Hz RL 闭环（零力矩 monitor 模式）**：串口 RTT `7.50 ms` + ONNX 推理 `1.92 ms` = **单步总耗时 `< 9.5 ms`**（相比 20 ms 周期留有 >50% 裕量），65 Hz 压测同样 0 错帧通过。
-
----
-
-## 四、可复用的硬件调试心法 Checklist
-
-这次排错浓缩成 6 条以后画板、调板都能直接复用的黄金原则：
-
-| 序号 | 原则 | 本次案例中的体现 |
+| # | Principle | Lesson from This Bring-Up |
 | --- | --- | --- |
-| 1 | **先备好测量工具，不盲猜** | 用 WinUSB + Python 接管 MSO5074FG，先看到真实波形再做判断 |
-| 2 | **做黄金样本对照（A/B Test）** | 测官方调试板发现空闲也是 0.7 V，瞬间排除“硬件拉死/U6 损坏”的假警报 |
-| 3 | **高速串口先量单 bit 宽度** | 800 ns/div 下量出 200 ns vs 250 ns，一秒锁定 5 Mbps 漂移 |
-| 4 | **怀疑时钟就去读 `RCC` 寄存器** | 读出 `RCC->CFGR0 = 0x0034040A`，抓出 WCH-LinkE 偷切 120 MHz HSI 的元凶 |
-| 5 | **固件要对调试器与电气边界免疫** | 加入 `bsp_clock_ensure_hse()` 自愈 + RX 切换 `FE` 容错 + 早停退出 |
-| 6 | **提频先算系统级时序账本** | 把 15 次逐包透传改为 1 帧批量同步 + 早停 RX，帧率从 <35 Hz 跃升至 110.4 Hz |
-
-
+| 1 | Restore measurement visibility first | WinUSB + Python unlocked the scope before touching hardware |
+| 2 | Always run a golden-sample A/B test | Confirmed `0.7 V` idle bus is normal S288 behavior, avoiding false rework |
+| 3 | Measure 1-bit width first on silent high-speed UART | `200 ns` vs `250 ns` immediately exposed the 5 Mbps drift |
+| 4 | Inspect `RCC` clock registers when baud drifts | Caught WCH-LinkE switching `PLLSRC` to `120 MHz` internal HSI |
+| 5 | Make firmware immune to debuggers & bus quirks | Added runtime HSE self-healing + RX `FE` / `0xFC` tolerance |
+| 6 | Budget system timing end-to-end | Atomic batch frames + early-stop RX jumped throughput from <35 Hz to 110.4 Hz |
