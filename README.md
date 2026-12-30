@@ -1,14 +1,14 @@
-# MicroDuck S288 Open Hardware (V1)
+# MicroDuck S288 Open Hardware (V1 / V2)
 
 <p align="center"><b>English</b> | <a href="README_CN.md">简体中文</a></p>
 
 > **An open-source 15-DOF desktop bipedal robot hardware platform powered by Unitree S288 servos, a custom CH32V203K8T6 control baseboard, and Raspberry Pi 4B.**
 >
-> This repository releases the finalized MicroDuck V1 hardware package, including 3D-printable STL parts, the SolidWorks 2026 full assembly, EasyEDA Pro PCB design files, CH32V203 firmware, and Raspberry Pi host software. Reinforcement learning training code and locomotion policies will be released separately.
+> This repository releases the complete MicroDuck S288 hardware package, including V1 & V2 3D-printable STL parts, the SolidWorks 2026 full assembly, EasyEDA Pro PCB design files (`v1` validated baseline + `v2` revised baseboard), CH32V203 firmware, and Raspberry Pi host software. Reinforcement learning training code and locomotion policies will be released separately.
 
 [![Hardware License: CC BY-NC-SA 4.0](https://img.shields.io/badge/3D%20Models-CC%20BY--NC--SA%204.0-lightgrey.svg)](LICENSE-HARDWARE.md)
 [![Code License: Apache 2.0](https://img.shields.io/badge/Code%20%26%20Firmware-Apache%202.0-blue.svg)](LICENSE)
-[![Hardware Version](https://img.shields.io/badge/Hardware-V1-blueviolet.svg)](hardware_pcb/README.md)
+[![Hardware Version](https://img.shields.io/badge/Hardware-V2%20%28Latest%29-blueviolet.svg)](hardware_pcb/v2/README.md)
 [![MCU](https://img.shields.io/badge/MCU-CH32V203K8T6%20144MHz-green.svg)](firmware/ch32v203_baseboard/README.md)
 [![Servo Bus](https://img.shields.io/badge/Servo%20Bus-Unitree%20S288%204Mbps-orange.svg)](docs/Baseboard_V1_4Mbps_Debug_Notes.md)
 
@@ -32,15 +32,21 @@
 
 ---
 
-## V1 Known Issues & Optimization Roadmap
+## V2 Hardware Release & V1 Errata
+
+> [!TIP]
+> **New builds should use [`hardware_pcb/v2/`](hardware_pcb/v2/README.md) + V2 closed-top torso shells (`P15_torso_left_shell_v2.stl` / `P26_torso_right_shell_v2.stl`).** V2 resolves the key V1 assembly issues with 0-DRC PCB verification and `0.000 mm³` 3D interference:
+> 1. **Servo 12 V Bodge Wire Eliminated**: Routed `VBAT_CTRL` directly to `J3` Pin 2 via a `55 mil` top-layer power trace.
+> 2. **Low-Height Solid Polymer Capacitors (`C1`, `C2`)**: Switched to `HONOR RYHV25V150UF6*5` (`C48970681`, `Ø6.3 × H5.8 mm`), cutting height by `6.7 mm` so the new V2 torso shells close smoothly with **no top semicircular cutouts**.
+> 3. **`J3` Servo Header Pinout Swap**: Swapped Pin 1 ↔ Pin 3 (`GND / 12V / DATA`) and rotated `J3` `180°` for direct harness mating.
+> 4. **`J2` Raspberry Pi Header Shifted Inward**: Moved `2.54 mm` toward board center for cleaner internal clearance.
+
+<p align="center">
+  <img src="assets/images/v2_shell_cap_clearance.png" alt="MicroDuck V2 Closed Torso Shells vs V2 Capacitors" width="88%"/>
+</p>
 
 > [!WARNING]
-> MicroDuck V1 has completed full-machine `110.4 Hz` communication and Raspberry Pi closed-loop testing. Before fabricating `hardware_pcb/MicroDuck_V1_Baseboard.eprj2`, please read [`hardware_pcb/README.md`](hardware_pcb/README.md) and review the four known issues below.
-
-1. **Servo Power Bodge Wire**: The V1 onboard 3-pin servo header `J3` carries only half-duplex `DATA` and `GND` (no high-current 12 V servo power). On the fabricated board, 12 V servo power is routed via a bottom-side wire from the bulk capacitor rail (`VBAT_CTRL`, downstream of `Q1`) to the servo bus. The next revision will integrate high-current servo power traces and dedicated connectors directly on-board.
-2. **Oversized Electrolytic Capacitors**: The two through-hole electrolytic capacitors (`C1` and `C2`, `Ø10 × 12.5 mm`) occupy substantial height, requiring top relief cutouts on the V1 torso shells. The next revision will switch to more compact capacitors and improved placement.
-3. **Power Connector Layout**: The `XT30` battery input and servo power distribution ports will be relocated and re-routed for cleaner internal cabling and higher current margin.
-4. **Raspberry Pi DuPont Header**: `J2` currently uses an unkeyed `2.54 mm` pin header with DuPont wires for 5 V power and UART. The next revision will move to a keyed, low-impedance connector with an optimized layout.
+> If fabricating the archived V1 board (`hardware_pcb/v1/MicroDuck_V1_Baseboard.eprj2`), read [`hardware_pcb/v1/README.md`](hardware_pcb/v1/README.md) first (requires the bottom-side servo 12 V power bodge wire and V1 cutout torso shells).
 
 <p align="center">
   <img src="assets/images/pcb_v1_top_annotated_en.png" alt="MicroDuck V1 Baseboard Top Annotated" width="48%"/>
@@ -76,22 +82,18 @@ MicroDuck-S288-OpenHardware/
 ├── LICENSE-HARDWARE.md / LICENSE-HARDWARE_CN.md # 3D model derivative license (CC BY-NC-SA 4.0)
 ├── THIRD_PARTY_NOTICES.md / _CN.md            # Upstream & third-party attributions
 ├── assets/images/                             # CAD views, V1 PCB photos, clearance sections & wiring
-├── mechanical/                                # [Mechanics & 3D Printing] MicroDuck V1
-│   ├── README.md / README_CN.md               # 37-part print list, hardware BOM & assembly guide
-│   ├── 3d_printing_stl/                       # Print-ready V1 STLs (*_v1.stl, grouped by subsystem)
-│   │   ├── 01_torso/                          # Left/right shells, backpack, locker, trunk base, RPi4B cover
+├── mechanical/                                # [Mechanics & 3D Printing] MicroDuck V1 & V2 Shells
+│   ├── README.md / README_CN.md               # Print list (37 base + 2 V2 closed shells), BOM & assembly
+│   ├── 3d_printing_stl/                       # Print-ready STLs (grouped by subsystem)
+│   │   ├── 01_torso/                          # V1 & V2 left/right shells, backpack, locker, trunk base, RPi cover
 │   │   ├── 02_left_leg/                       # 9 left-leg parts (incl. TPU sole)
 │   │   ├── 03_right_leg/                      # 9 right-leg parts (incl. TPU sole)
 │   │   ├── 04_head_and_neck/                  # 13 head & neck parts (incl. TPU soft mouth/jaw)
 │   │   └── 05_reference_non_print/            # V1 PCB reference mesh (slicer check only, do not print)
 │   └── solidworks/                            # Complete SolidWorks 2026 assembly (MicroDuck_S288_V1_Full_Assembly.SLDASM)
-├── hardware_pcb/                              # [PCB Baseboard] MicroDuck V1 design files
-│   ├── README.md / README_CN.md               # Electrical architecture, BOM (LCSC P/N), V1 errata & roadmap
-│   ├── MicroDuck_V1_Baseboard.eprj2           # EasyEDA Pro workspace project
-│   ├── MicroDuck_V1_Baseboard.epro2           # EasyEDA Pro single-file import archive (recommended)
-│   ├── MicroDuck_V1_Baseboard_Schematic.pdf   # Full schematic PDF
-│   ├── MicroDuck_V1_Baseboard_Gerber_V1.zip   # 4-layer manufacturing Gerbers (read errata before fab)
-│   └── MicroDuck_V1_Baseboard_3D.step         # Baseboard 3D STEP model
+├── hardware_pcb/                              # [PCB Baseboard] Versioned V1 & V2 design files
+│   ├── v1/                                    # Archived V1 baseboard (eprj2/epro2/Gerber/STEP/Schematic + READMEs)
+│   └── v2/                                    # [Recommended] V2 0-DRC baseboard (eprj2/Gerber/BOM/PnP/STEP/PDF + READMEs)
 ├── firmware/                                  # [Hardware Code] MCU firmware + RPi host + bench tool
 │   ├── README.md / README_CN.md               # Firmware & host software overview
 │   ├── ch32v203_baseboard/                    # CH32V203K8T6 C firmware project & build.ps1
@@ -106,8 +108,8 @@ MicroDuck-S288-OpenHardware/
 
 ## Quick Start
 
-1. **3D Printing & Mechanical Assembly**: Follow [`mechanical/README.md`](mechanical/README.md) to print all 37 V1 STLs (`01_torso` through `04_head_and_neck`). To edit CAD, open `mechanical/solidworks/MicroDuck_S288_V1_Full_Assembly.SLDASM` in SolidWorks 2026+ and keep internal filenames under `solidworks/` intact.
-2. **PCB Review & Fabrication**: Follow [`hardware_pcb/README.md`](hardware_pcb/README.md), import `hardware_pcb/MicroDuck_V1_Baseboard.epro2` into EasyEDA Pro, and check the V1 bodge-wire notes before ordering boards.
+1. **3D Printing & Mechanical Assembly**: Follow [`mechanical/README.md`](mechanical/README.md). For V2 baseboard builds, print **`P15_torso_left_shell_v2.stl`** and **`P26_torso_right_shell_v2.stl`** (closed top, no capacitor cutouts) along with the remaining 35 parts.
+2. **PCB Review & Fabrication**: Follow [`hardware_pcb/v2/README.md`](hardware_pcb/v2/README.md) (recommended V2, no bodge wire) or [`hardware_pcb/v1/README.md`](hardware_pcb/v1/README.md) (archived V1).
 3. **Build & Flash CH32V203 Firmware** (Windows + MounRiver Studio 2 + WCH-LinkE):
    ```powershell
    cd firmware/ch32v203_baseboard

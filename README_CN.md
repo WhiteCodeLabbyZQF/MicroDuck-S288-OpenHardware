@@ -1,14 +1,14 @@
-# MicroDuck S288 Open Hardware (V1)
+# MicroDuck S288 Open Hardware (V1 / V2)
 
 <p align="center"><a href="README.md">English</a> | <b>简体中文</b></p>
 
 > **基于宇树 S288 舵机、自制 CH32V203K8T6 控制底板与树莓派 4B 的 15 自由度开源桌面双足机器人硬件平台**
 >
-> 本仓库提供 MicroDuck V1 第一版定型硬件的完整开源资料，包括 3D 打印 STL、SolidWorks 2026 总装配工程、嘉立创 EDA PCB 底板工程、CH32V203 下位机固件和树莓派上位机通信代码。强化学习训练与步态算法仓库将另行整理开源。
+> 本仓库提供 MicroDuck S288 的完整开源硬件资料，包含 V1 与 V2 3D 打印 STL、SolidWorks 2026 总装配工程、嘉立创 EDA PCB 底板工程（`v1` 实测首版与 `v2` 优化改版）、CH32V203 下位机固件和树莓派上位机通信代码。强化学习训练与步态算法仓库将另行整理开源。
 
 [![Hardware License: CC BY-NC-SA 4.0](https://img.shields.io/badge/3D%20Models-CC%20BY--NC--SA%204.0-lightgrey.svg)](LICENSE-HARDWARE_CN.md)
 [![Code License: Apache 2.0](https://img.shields.io/badge/Code%20%26%20Firmware-Apache%202.0-blue.svg)](LICENSE)
-[![Hardware Version](https://img.shields.io/badge/Hardware-V1-blueviolet.svg)](hardware_pcb/README_CN.md)
+[![Hardware Version](https://img.shields.io/badge/Hardware-V2%20%28Latest%29-blueviolet.svg)](hardware_pcb/v2/README_CN.md)
 [![MCU](https://img.shields.io/badge/MCU-CH32V203K8T6%20144MHz-green.svg)](firmware/ch32v203_baseboard/README_CN.md)
 [![Servo Bus](https://img.shields.io/badge/Servo%20Bus-Unitree%20S288%204Mbps-orange.svg)](docs/Baseboard_V1_4Mbps_Debug_Notes_CN.md)
 
@@ -32,15 +32,21 @@
 
 ---
 
-## V1 已知问题与优化计划
+## V2 硬件改版发布与 V1 说明
+
+> [!TIP]
+> **新复刻推荐直接选用 [`hardware_pcb/v2/`](hardware_pcb/v2/README_CN.md) 搭配 V2 闭合顶壳打印件（`P15_torso_left_shell_v2.stl` / `P26_torso_right_shell_v2.stl`）。** V2 已通过 0-DRC 校验与 `0.000 mm³` 全三维零干涉核验：
+> 1. **消除舵机 12 V 供电飞线**：顶层 `55 mil` 大电流粗线直连 `VBAT_CTRL` 至 `J3` Pin 2，彻底取消背面飞线。
+> 2. **低高度固态电容选型（`C1`、`C2`）**：换用 `HONOR RYHV25V150UF6*5`（`C48970681`，`Ø6.3 × H5.8 mm`），高度直降 `6.7 mm`，配套的 V2 躯干外壳顶部已**完全闭合取消半圆洞**。
+> 3. **舵机接口 `J3` 线序翻转**：对调 Pin 1/Pin 3（`GND / 12V / DATA`）并旋转 `180°`，直插舵机线束不反接。
+> 4. **树莓派接口 `J2` 内移**：向板中心内移 `2.54 mm`，改善装机边距。
+
+<p align="center">
+  <img src="assets/images/v2_shell_cap_clearance.png" alt="MicroDuck V2 闭合顶壳与 V2 固态电容零干涉对比" width="88%"/>
+</p>
 
 > [!WARNING]
-> MicroDuck V1 已完成整机 `110.4 Hz` 通信和树莓派闭环联调。打板复刻 `hardware_pcb/MicroDuck_V1_Baseboard.eprj2` 前，请先阅读 [`hardware_pcb/README_CN.md`](hardware_pcb/README_CN.md) 并确认以下四项已知问题。
-
-1. **舵机供电飞线**：V1 首版没有将舵机 12 V 大电流正电源直接布置在板内，板载 3P 舵机座 `J3` 仅承载半双工 `DATA` 和 `GND`，实机通过底板背面粗导线从储能电容端（高边开关 `Q1` 后级 `VBAT_CTRL`）飞线引出至舵机电源总线。后续版本计划补齐板内大电流走线与专用接口，彻底取消飞线。
-2. **电解电容体积偏大**：两颗直插电解电容（`C1` 和 `C2`，`Ø10 × 12.5 mm`）占位偏大，导致 V1 躯干外壳顶部需要增加让位槽。后续版本计划优化电容规格和摆放位置，释放内部空间。
-3. **电源接口布局**：后续版本将重新规划 `XT30` 主电源输入口和舵机供电分线口的位置与走线方向，改善通流能力与机内走线整洁度。
-4. **杜邦线接口**：树莓派与底板之间当前使用 `2.54 mm` 裸排针 `J2` 配合杜邦线传输 5 V 供电与串口信号，易受接触阻抗与松脱影响。后续版本计划优化防呆与低阻抗接插件布局。
+> 如需复刻归档的 V1 首版底板（`hardware_pcb/v1/MicroDuck_V1_Baseboard.eprj2`），请先阅读 [`hardware_pcb/v1/README_CN.md`](hardware_pcb/v1/README_CN.md)（需背面飞线舵机 12 V 供电并打印带让位槽的 V1 躯干壳）。
 
 <p align="center">
   <img src="assets/images/pcb_v1_top_annotated_cn.png" alt="MicroDuck V1 底板正面接口标注" width="48%"/>
@@ -76,22 +82,18 @@ MicroDuck-S288-OpenHardware/
 ├── LICENSE-HARDWARE.md / LICENSE-HARDWARE_CN.md # 3D 模型与 CAD 衍生许可（CC BY-NC-SA 4.0）
 ├── THIRD_PARTY_NOTICES.md / _CN.md            # 上游项目与第三方声明
 ├── assets/images/                             # 整机 CAD、V1 PCB 实物、剖面核验与接线图
-├── mechanical/                                # 【机械与 3D 打印】MicroDuck V1 第一版
-│   ├── README.md / README_CN.md               # 37 件打印清单、耗材/轴承/螺丝 BOM 与装机顺序
-│   ├── 3d_printing_stl/                       # 全套可直接切片的 V1 STL（按部位归类，统一 _v1.stl）
-│   │   ├── 01_torso/                          # 躯干左右壳、电池背包、后压条、底板、树莓派 4B 护盖
+├── mechanical/                                # 【机械与 3D 打印】MicroDuck V1 与 V2 闭合顶壳
+│   ├── README.md / README_CN.md               # 打印清单（37 件通用/V1 + 2 件 V2 闭合壳）、BOM 与装机顺序
+│   ├── 3d_printing_stl/                       # 全套可直接切片的 STL（按部位归类）
+│   │   ├── 01_torso/                          # V1/V2 躯干左右壳、电池背包、后压条、底板、树莓派护盖
 │   │   ├── 02_left_leg/                       # 左腿 9 件（含 TPU 脚底）
 │   │   ├── 03_right_leg/                      # 右腿 9 件（含 TPU 脚底）
 │   │   ├── 04_head_and_neck/                  # 头颈部 13 件（含 TPU 软嘴/下颌）
 │   │   └── 05_reference_non_print/            # V1 PCB 参照模型（仅切片对照，勿打印）
 │   └── solidworks/                            # 完整 SolidWorks 2026 总装配体（MicroDuck_S288_V1_Full_Assembly.SLDASM）
-├── hardware_pcb/                              # 【PCB 底板】MicroDuck V1 第一版设计文件
-│   ├── README.md / README_CN.md               # 电气架构、核心 BOM（含立创编号）、V1 已知问题与优化计划
-│   ├── MicroDuck_V1_Baseboard.eprj2           # 嘉立创 EDA 专业版工程
-│   ├── MicroDuck_V1_Baseboard.epro2           # 同版本单文件导入包（推荐直接导入嘉立创 EDA 专业版）
-│   ├── MicroDuck_V1_Baseboard_Schematic.pdf   # 完整电路原理图 PDF
-│   ├── MicroDuck_V1_Baseboard_Gerber_V1.zip   # V1 打板制造 Gerber（打板前请阅读飞线说明）
-│   └── MicroDuck_V1_Baseboard_3D.step         # 底板 3D STEP 模型
+├── hardware_pcb/                              # 【PCB 底板】分版本目录（仅保留 v1 与 v2）
+│   ├── v1/                                    # 归档 V1 首版底板（eprj2/epro2/Gerber/STEP/原理图 + 双语说明）
+│   └── v2/                                    # 【推荐】V2 0-DRC 改版底板（eprj2/Gerber/BOM/PnP/STEP/PDF + 双语说明）
 ├── firmware/                                  # 【硬件代码】下位机固件 + 树莓派通信上位机 + 诊断工具
 │   ├── README.md / README_CN.md               # 硬件软件栈总览与快速联调指南
 │   ├── ch32v203_baseboard/                    # CH32V203K8T6 完整 C 固件工程与 build.ps1
@@ -106,8 +108,8 @@ MicroDuck-S288-OpenHardware/
 
 ## 快速开始
 
-1. **3D 打印与机械装配**：查看 [`mechanical/README_CN.md`](mechanical/README_CN.md)，按 `01_torso` ~ `04_head_and_neck` 打印全套 37 件 V1 STL。如需二次改模，使用 SolidWorks 2026+ 打开 `mechanical/solidworks/MicroDuck_S288_V1_Full_Assembly.SLDASM`，保持 `solidworks/` 内部子零件文件名不变。
-2. **PCB 审阅与打板**：查看 [`hardware_pcb/README_CN.md`](hardware_pcb/README_CN.md)，使用嘉立创 EDA 专业版导入 `hardware_pcb/MicroDuck_V1_Baseboard.epro2` 或打开 `.eprj2`，打板前重点核对 V1 舵机供电飞线说明。
+1. **3D 打印与机械装配**：查看 [`mechanical/README_CN.md`](mechanical/README_CN.md)。搭配 V2 底板时请打印 **`P15_torso_left_shell_v2.stl`** 与 **`P26_torso_right_shell_v2.stl`**（闭合顶壳，无半圆洞）以及其余 35 个通用零件。
+2. **PCB 审阅与打板**：查看 [`hardware_pcb/v2/README_CN.md`](hardware_pcb/v2/README_CN.md)（推荐 V2 无飞线版）或 [`hardware_pcb/v1/README_CN.md`](hardware_pcb/v1/README_CN.md)（归档 V1 版）。
 3. **编译烧录 CH32V203 固件**（Windows + MounRiver Studio 2 + WCH-LinkE）：
    ```powershell
    cd firmware/ch32v203_baseboard

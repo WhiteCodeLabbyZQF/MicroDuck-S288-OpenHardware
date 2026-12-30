@@ -5,8 +5,8 @@
 This directory contains the complete hardware design files for the custom `MicroDuck V1` control baseboard (first hardware revision). Mounted directly onto the upper M2 standoffs of the torso backpack, it integrates a `CH32V203K8T6` MCU, onboard `ICM-42670-P` 6-axis IMU, `4 Mbps` single-wire half-duplex servo level shifter, and dual-rail power management.
 
 <p align="center">
-  <img src="../assets/images/pcb_v1_top_annotated_en.png" alt="MicroDuck V1 Baseboard Top Annotated" width="48%"/>
-  <img src="../assets/images/pcb_v1_bottom_bodge_wire.jpg" alt="MicroDuck V1 Baseboard Bottom with Servo Power Bodge Wire" width="48%"/>
+  <img src="../../assets/images/pcb_v1_top_annotated_en.png" alt="MicroDuck V1 Baseboard Top Annotated" width="48%"/>
+  <img src="../../assets/images/pcb_v1_bottom_bodge_wire.jpg" alt="MicroDuck V1 Baseboard Bottom with Servo Power Bodge Wire" width="48%"/>
 </p>
 
 ---
